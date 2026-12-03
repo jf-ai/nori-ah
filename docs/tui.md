@@ -189,6 +189,10 @@ From inside the TUI:
   either `session/load` or `session/resume`, the list comes from the agent and
   has a "Start a new session" row. Otherwise the list comes from local
   transcripts for this project and agent.
+- At startup, such an agent can mark one listed session with
+  `_meta: {"nori/resumeOnStart": true}`. Nori then restores that session, as
+  `/resume` would, instead of starting a new one. `/new` still starts a new
+  session.
 - `/resume-viewonly` prints an earlier transcript into the current history,
   between "Viewing Previous Session" and "End of Transcript". It starts no
   session.

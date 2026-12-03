@@ -16,6 +16,10 @@ pub(super) const NO_SESSION_HINT: &str =
 /// Live events the widget may fall behind by before its subscription lags.
 const ACTIVATION_REPLAY_CAPACITY: i32 = 4096;
 
+/// The `session/list` row `_meta` key by which an agent asks for that saved
+/// session to open at startup instead of a new one.
+const RESUME_ON_START: &str = "nori/resumeOnStart";
+
 /// A prepared agent server on the host, owned by this terminal's connection
 /// until activated or discarded.
 #[derive(Debug)]
@@ -225,16 +229,34 @@ impl App {
             Ok(PreparedCatalog {
                 selection,
                 sessions,
-                ..
+                can_restore,
             }) => {
+                // An agent that keeps one long-lived session can ask for it to
+                // open at startup, restored the way `/resume` restores it.
+                let resume_on_start = sessions
+                    .iter()
+                    .find(|session| {
+                        purpose == PickerPurpose::Startup
+                            && can_restore
+                            && session
+                                .meta
+                                .as_ref()
+                                .and_then(|meta| meta.get(RESUME_ON_START))
+                                .and_then(serde_json::Value::as_bool)
+                                == Some(true)
+                    })
+                    .map(|session| SavedSession {
+                        id: session.session_id.to_string(),
+                        title: session.title.clone().filter(|title| !title.is_empty()),
+                    });
                 self.candidate_agent = Some(CandidateAgent::Prepared {
                     agent_name,
                     display_name,
                     selection,
                     purpose,
                 });
-                if purpose.starts_new() {
-                    self.activate_host_candidate(None);
+                if resume_on_start.is_some() || purpose.starts_new() {
+                    self.activate_host_candidate(resume_on_start);
                 } else {
                     self.chat_widget
                         .show_acp_resume_session_picker(sessions, true);
