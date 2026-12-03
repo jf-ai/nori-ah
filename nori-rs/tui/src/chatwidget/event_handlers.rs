@@ -625,9 +625,11 @@ impl ChatWidget {
     pub(super) fn on_agent_reasoning_delta(&mut self, delta: String) {
         self.flush_answer_stream_with_separator();
 
-        // Thought text streams into history line by line, like the answer.
-        // The working indicator shows the current thought block's header; any
-        // other agent output ends the block, so the next thought replaces it.
+        // Thought text streams into history line by line, like the answer, and
+        // the working indicator keeps its turn message. With thoughts kept out
+        // of history, the indicator shows the current thought block's header
+        // instead; any other agent output ends the block, so the next thought
+        // replaces it.
         // `reasoning_buffer` keeps the agent's text exactly. The indicator's
         // copy also breaks the line before a whole `**subject**\ndescription`
         // thought, because Gemini sends those with no separator.
@@ -648,9 +650,7 @@ impl ChatWidget {
             {
                 self.app_event_tx.send(AppEvent::StartCommitAnimation);
             }
-        }
-
-        if let Some(header) = thought_status_header(&self.thought_status_text) {
+        } else if let Some(header) = thought_status_header(&self.thought_status_text) {
             self.set_status_header(header);
         }
         self.request_redraw();
