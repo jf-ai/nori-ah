@@ -9,6 +9,8 @@ use ratatui::text::Line;
 use crate::history_cell::AgentMarkdownCell;
 use crate::history_cell::AgentMessageCell;
 use crate::history_cell::HistoryCell;
+use crate::history_cell::ThoughtCell;
+use crate::history_cell::ThoughtStreamCell;
 
 pub(crate) const MAX_REFLOW_CELLS: usize = 1_000;
 pub(crate) const MAX_REFLOW_ROWS: usize = 10_000;
@@ -105,6 +107,11 @@ pub(crate) fn agent_message_consolidation(
     source: String,
     cwd: &Path,
 ) -> Option<(std::ops::Range<usize>, Arc<dyn HistoryCell>)> {
+    // A streamed thought block consolidates the same way, into one thought
+    // cell; the last cell says which kind of stream just finished.
+    let thought = transcript_cells
+        .last()
+        .is_some_and(|cell| cell.as_any().is::<ThoughtStreamCell>());
     // The message's cells run from its first cell to the end. When another
     // cell cut into the stream, the first cell is not among the trailing
     // ones, and the whole source would repeat what is already above the cut.
@@ -113,7 +120,12 @@ pub(crate) fn agent_message_consolidation(
     let mut reached_first = false;
     while start > 0 && !reached_first {
         let cell = &transcript_cells[start - 1];
-        if !cell.as_any().is::<AgentMessageCell>() {
+        let streamed = if thought {
+            cell.as_any().is::<ThoughtStreamCell>()
+        } else {
+            cell.as_any().is::<AgentMessageCell>()
+        };
+        if !streamed {
             break;
         }
         start -= 1;
@@ -123,14 +135,18 @@ pub(crate) fn agent_message_consolidation(
         return None;
     }
 
-    let replacement = Arc::new(AgentMarkdownCell::new(source, cwd)) as Arc<dyn HistoryCell>;
+    let replacement = if thought {
+        Arc::new(ThoughtCell::new(source)?) as Arc<dyn HistoryCell>
+    } else {
+        Arc::new(AgentMarkdownCell::new(source, cwd)) as Arc<dyn HistoryCell>
+    };
     Some((start..end, replacement))
 }
 
 pub(crate) fn has_unconsolidated_agent_message(transcript_cells: &[Arc<dyn HistoryCell>]) -> bool {
-    transcript_cells
-        .last()
-        .is_some_and(|cell| cell.as_any().is::<AgentMessageCell>())
+    transcript_cells.last().is_some_and(|cell| {
+        cell.as_any().is::<AgentMessageCell>() || cell.as_any().is::<ThoughtStreamCell>()
+    })
 }
 
 pub(crate) fn render_transcript_tail(
@@ -454,5 +470,31 @@ mod tests {
         );
         assert_eq!(wide.first().map(String::as_str), Some("tool"));
         assert!(narrow.len() > wide.len());
+    }
+
+    #[test]
+    fn a_streamed_thought_consolidates_into_one_thought_cell() {
+        let mut cells: Vec<Arc<dyn HistoryCell>> = vec![
+            Arc::new(AgentMessageCell::new(vec![Line::from("answer")], true)),
+            Arc::new(ThoughtStreamCell::new(vec![Line::from("first")], true)),
+            Arc::new(ThoughtStreamCell::new(vec![Line::from("second")], false)),
+        ];
+
+        assert!(has_unconsolidated_agent_message(&cells));
+
+        let consolidation = consolidate_agent_message_cells(
+            &mut cells,
+            "first\nsecond".to_string(),
+            Path::new("/tmp"),
+        );
+
+        assert!(consolidation.is_some());
+        assert!(!has_unconsolidated_agent_message(&cells));
+        assert_eq!(cells.len(), 2);
+        assert!(cells[1].as_any().is::<ThoughtCell>());
+        assert_eq!(
+            line_text(&render_transcript_tail(&cells, 80)),
+            vec!["• answer", "", "│ first", "│ second"]
+        );
     }
 }

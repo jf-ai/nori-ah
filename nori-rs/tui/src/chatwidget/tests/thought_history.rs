@@ -361,3 +361,56 @@ fn thought_block_snapshot() {
         .expect("draw");
     insta::assert_snapshot!(terminal.backend());
 }
+
+#[test]
+fn live_thought_lines_stream_into_history_before_the_thought_ends() {
+    let (mut chat, mut rx, _op_rx) = make_chatwidget_manual();
+    start_prompt(&mut chat);
+
+    send(
+        &mut chat,
+        vec![
+            thought("**Reading the config loader**\n\n"),
+            thought("The loader merges three sources.\n\n"),
+            thought("Next I check the precedence"),
+        ],
+    );
+    // Commit ticks show the finished lines while the thought continues.
+    for _ in 0..8 {
+        chat.on_commit_tick();
+    }
+    let streamed = history_cells(&mut rx).concat();
+    assert_eq!(
+        streamed,
+        "│ Reading the config loader\n│\n│ The loader merges three sources.\n"
+    );
+    insta::assert_snapshot!(streamed);
+
+    // The answer ends the thought: its last line commits, and the streamed
+    // block is consolidated into one thought cell.
+    send(&mut chat, vec![answer("Done.")]);
+    let mut rest = Vec::new();
+    let mut consolidated = None;
+    while let Ok(event) = rx.try_recv() {
+        match event {
+            AppEvent::InsertHistoryCell(cell) => {
+                rest.push(lines_to_single_string(&cell.display_lines(80)));
+            }
+            AppEvent::ConsolidateAgentMessage { source, .. } if consolidated.is_none() => {
+                consolidated = Some(source);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(
+        rest.first().map(String::as_str),
+        Some("│\n│ Next I check the precedence\n"),
+        "{rest:?}"
+    );
+    assert_eq!(
+        consolidated.as_deref(),
+        Some(
+            "**Reading the config loader**\n\nThe loader merges three sources.\n\nNext I check the precedence"
+        )
+    );
+}

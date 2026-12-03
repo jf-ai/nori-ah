@@ -169,7 +169,7 @@ Applies only to `nori sandbox`.
 | `tool_output` | `"compact"`, `"full"` | `"full"` | Inline tool calls: one line each, or in full. The transcript view always shows them in full. A folder setting beats this key. |
 | `tool_output_max_lines` | integer | unset | Most lines of tool output shown inline; head and tail stay. 0 or less shows everything. A folder setting beats this key. |
 | `pinned_plan_drawer` | boolean | `false` | Show plan updates in a drawer instead of history cells. |
-| `thoughts_in_history` | boolean | `true` | Show agent thoughts as history blocks. `false`: only in the working indicator. |
+| `thoughts_in_history` | boolean | `true` | Show agent thoughts as history blocks, streamed line by line as they arrive. `false`: only in the working indicator. |
 | `custom_working_messages` | boolean | `true` | Rotate messages while the agent works. |
 | `custom_working_message_list` | array of strings | `[]` | Messages to rotate. Empty: the built-in list. |
 | `hotkeys` | table | | See [`[tui.hotkeys]`](#tuihotkeys). |

@@ -2,9 +2,10 @@
 //!
 //! An ACP agent server streams its thoughts as `agent_thought_chunk` updates.
 //! Consecutive chunks form one thought block, joined exactly as supplied; any
-//! other agent output ends it. Live updates, replayed history, the transcript
-//! overlay, and `nori attach` all render the block with [`ThoughtCell`], so
-//! they show the same text once.
+//! other agent output ends it. A live block streams into history line by line
+//! as [`ThoughtStreamCell`]s, which the finished block replaces with one
+//! [`ThoughtCell`]. Replayed history, the transcript overlay, and `nori attach`
+//! render the block with [`ThoughtCell`], so they show the same text once.
 
 use super::HistoryCell;
 use crate::markdown::append_markdown;
@@ -42,34 +43,66 @@ impl HistoryCell for ThoughtCell {
             Some(usize::from(width).saturating_sub(THOUGHT_GUTTER.width())),
             &mut markdown,
         );
-        let thought_style = Style::default().dim().italic();
-        let styled = markdown
-            .into_iter()
-            .map(|mut line| {
-                line.spans = line
-                    .spans
-                    .into_iter()
-                    .map(|span| span.patch_style(thought_style))
-                    .collect();
-                line
-            })
-            .collect::<Vec<_>>();
-        let mut lines = word_wrap_lines(
-            &styled,
-            RtOptions::new(usize::from(width))
-                .initial_indent(THOUGHT_GUTTER.dim().into())
-                .subsequent_indent(THOUGHT_GUTTER.dim().into()),
-        );
-        for line in &mut lines {
-            if line
-                .spans
-                .iter()
-                .skip(1)
-                .all(|span| span.content.is_empty())
-            {
-                *line = Line::from(THOUGHT_GUTTER.trim_end().dim());
-            }
-        }
-        lines
+        thought_lines(markdown, width)
     }
+}
+
+/// Rendered Markdown lines of a thought block still streaming. The finished
+/// block replaces the run of them with one [`ThoughtCell`].
+#[derive(Debug)]
+pub(crate) struct ThoughtStreamCell {
+    lines: Vec<Line<'static>>,
+    is_first_line: bool,
+}
+
+impl ThoughtStreamCell {
+    pub(crate) fn new(lines: Vec<Line<'static>>, is_first_line: bool) -> Self {
+        Self {
+            lines,
+            is_first_line,
+        }
+    }
+}
+
+impl HistoryCell for ThoughtStreamCell {
+    fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
+        thought_lines(self.lines.clone(), width)
+    }
+
+    fn is_stream_continuation(&self) -> bool {
+        !self.is_first_line
+    }
+}
+
+/// Dim italic thought text behind the gutter, wrapped to `width`.
+fn thought_lines(markdown: Vec<Line<'static>>, width: u16) -> Vec<Line<'static>> {
+    let thought_style = Style::default().dim().italic();
+    let styled = markdown
+        .into_iter()
+        .map(|mut line| {
+            line.spans = line
+                .spans
+                .into_iter()
+                .map(|span| span.patch_style(thought_style))
+                .collect();
+            line
+        })
+        .collect::<Vec<_>>();
+    let mut lines = word_wrap_lines(
+        &styled,
+        RtOptions::new(usize::from(width))
+            .initial_indent(THOUGHT_GUTTER.dim().into())
+            .subsequent_indent(THOUGHT_GUTTER.dim().into()),
+    );
+    for line in &mut lines {
+        if line
+            .spans
+            .iter()
+            .skip(1)
+            .all(|span| span.content.is_empty())
+        {
+            *line = Line::from(THOUGHT_GUTTER.trim_end().dim());
+        }
+    }
+    lines
 }

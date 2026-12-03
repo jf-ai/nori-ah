@@ -54,7 +54,10 @@ impl ChatWidget {
 
     pub(crate) fn add_boxed_history(&mut self, cell: Box<dyn HistoryCell>) {
         // A pending thought block precedes whatever ends it.
-        if !self.full_reasoning_buffer.is_empty() {
+        let streams_thought = cell.as_any().is::<history_cell::ThoughtStreamCell>();
+        if !self.full_reasoning_buffer.is_empty()
+            || (self.thought_stream.is_some() && !streams_thought)
+        {
             self.flush_thought_block();
         }
         if !cell.display_lines(u16::MAX).is_empty() {

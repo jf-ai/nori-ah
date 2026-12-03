@@ -1,0 +1,7 @@
+---
+source: tui/src/chatwidget/tests/thought_history.rs
+expression: streamed
+---
+│ Reading the config loader
+│
+│ The loader merges three sources.

@@ -625,9 +625,9 @@ impl ChatWidget {
     pub(super) fn on_agent_reasoning_delta(&mut self, delta: String) {
         self.flush_answer_stream_with_separator();
 
-        // Thought text is not streamed to history. The working indicator shows
-        // the current thought block's header; any other agent output ends the
-        // block, so the next thought replaces it.
+        // Thought text streams into history line by line, like the answer.
+        // The working indicator shows the current thought block's header; any
+        // other agent output ends the block, so the next thought replaces it.
         // `reasoning_buffer` keeps the agent's text exactly. The indicator's
         // copy also breaks the line before a whole `**subject**\ndescription`
         // thought, because Gemini sends those with no separator.
@@ -639,8 +639,16 @@ impl ChatWidget {
         }
         self.reasoning_buffer.push_str(&delta);
         self.thought_status_text.push_str(&delta);
-        // The block's supplied text goes to history unchanged once it ends.
-        self.push_thought_text(&delta);
+        if self.config.thoughts_in_history {
+            let width = self.last_rendered_width.get().map(|w| w.saturating_sub(2));
+            if self
+                .thought_stream
+                .get_or_insert_with(|| StreamController::new_thought(width))
+                .push(&delta)
+            {
+                self.app_event_tx.send(AppEvent::StartCommitAnimation);
+            }
+        }
 
         if let Some(header) = thought_status_header(&self.thought_status_text) {
             self.set_status_header(header);
@@ -648,16 +656,30 @@ impl ChatWidget {
         self.request_redraw();
     }
 
-    /// Adds thought text to the block that goes to history when it ends,
-    /// unless thoughts stay in the working indicator only.
+    /// Adds replayed thought text to the block that goes to history when it
+    /// ends, unless thoughts stay in the working indicator only.
     fn push_thought_text(&mut self, text: &str) {
         if self.config.thoughts_in_history {
             self.full_reasoning_buffer.push_str(text);
         }
     }
 
-    /// Ends the current thought block, adding it to history once.
+    /// Ends the current thought block: a live block commits its last lines
+    /// and is consolidated into one thought cell; a replayed block is added
+    /// to history once.
     pub(super) fn flush_thought_block(&mut self) {
+        if let Some(mut controller) = self.thought_stream.take() {
+            let (cell, source) = controller.finalize();
+            if let Some(cell) = cell {
+                self.add_boxed_history(cell);
+            }
+            if let Some(source) = source {
+                self.app_event_tx.send(AppEvent::ConsolidateAgentMessage {
+                    source,
+                    cwd: self.config.cwd.clone(),
+                });
+            }
+        }
         let text = std::mem::take(&mut self.full_reasoning_buffer);
         if let Some(cell) = history_cell::ThoughtCell::new(text) {
             self.add_to_history(cell);
@@ -859,6 +881,15 @@ impl ChatWidget {
     /// Periodic tick to commit at most one queued line to history with a small delay,
     /// animating the output.
     pub(crate) fn on_commit_tick(&mut self) {
+        if let Some(controller) = self.thought_stream.as_mut() {
+            let (cell, is_idle) = controller.on_commit_tick();
+            if let Some(cell) = cell {
+                self.add_boxed_history(cell);
+            }
+            if is_idle {
+                self.app_event_tx.send(AppEvent::StopCommitAnimation);
+            }
+        }
         if let Some(controller) = self.stream_controller.as_mut() {
             let (cell, is_idle) = controller.on_commit_tick();
             if let Some(cell) = cell {
@@ -876,7 +907,7 @@ impl ChatWidget {
     }
 
     pub(crate) fn has_active_agent_stream(&self) -> bool {
-        self.stream_controller.is_some()
+        self.stream_controller.is_some() || self.thought_stream.is_some()
     }
 
     #[inline]

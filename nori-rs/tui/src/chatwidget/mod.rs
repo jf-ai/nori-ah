@@ -161,6 +161,8 @@ pub(crate) struct ChatWidget {
     initial_user_message: Option<UserMessage>,
     // Stream lifecycle controller
     stream_controller: Option<StreamController>,
+    /// The live thought block streaming into history.
+    thought_stream: Option<StreamController>,
     session_generation: crate::app_event::SessionGeneration,
     submitted_prompt: Option<crate::host_client::PromptInterrupt>,
     owned_prompt_request_id: Option<nori_protocol::acp::v1::RequestId>,
@@ -177,7 +179,7 @@ pub(crate) struct ChatWidget {
     reasoning_buffer: String,
     /// The current thought block as the working indicator reads it.
     thought_status_text: String,
-    // The thought block that goes to history when other output ends it.
+    // A replayed thought block that goes to history when other output ends it.
     full_reasoning_buffer: String,
     // Current status header shown in the status indicator.
     current_status_header: String,

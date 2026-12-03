@@ -14,6 +14,8 @@ pub(crate) struct StreamController {
     /// on a commit tick or at finalize, so rendering waits for those: a
     /// burst of chunks between ticks renders once instead of once a chunk.
     unrendered_lines: bool,
+    /// Streams agent thought text instead of the answer.
+    thought: bool,
 }
 
 impl StreamController {
@@ -23,6 +25,15 @@ impl StreamController {
             finishing_after_drain: false,
             header_emitted: false,
             unrendered_lines: false,
+            thought: false,
+        }
+    }
+
+    /// A stream of agent thought text, committed as thought cells.
+    pub(crate) fn new_thought(width: Option<usize>) -> Self {
+        Self {
+            thought: true,
+            ..Self::new(width)
         }
     }
 
@@ -80,11 +91,17 @@ impl StreamController {
         if lines.is_empty() {
             return None;
         }
-        Some(Box::new(history_cell::AgentMessageCell::new(lines, {
-            let header_emitted = self.header_emitted;
-            self.header_emitted = true;
-            !header_emitted
-        })))
+        let is_first_line = !std::mem::replace(&mut self.header_emitted, true);
+        if self.thought {
+            return Some(Box::new(history_cell::ThoughtStreamCell::new(
+                lines,
+                is_first_line,
+            )));
+        }
+        Some(Box::new(history_cell::AgentMessageCell::new(
+            lines,
+            is_first_line,
+        )))
     }
 }
 
