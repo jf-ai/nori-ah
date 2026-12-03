@@ -52,6 +52,19 @@ fn send(chat: &mut ChatWidget, events: Vec<nori_protocol::SessionEvent>) {
     }
 }
 
+/// A chat widget that keeps thoughts out of history, so the working
+/// indicator shows them. With thoughts in history (the default), the
+/// indicator keeps its turn message.
+fn indicator_only_chatwidget() -> (
+    ChatWidget,
+    tokio::sync::mpsc::UnboundedReceiver<AppEvent>,
+    tokio::sync::mpsc::UnboundedReceiver<()>,
+) {
+    let (mut chat, rx, op_rx) = make_chatwidget_manual();
+    chat.config.thoughts_in_history = false;
+    (chat, rx, op_rx)
+}
+
 /// The working indicator's row, which carries the status header.
 fn working_indicator(chat: &mut ChatWidget) -> String {
     working_indicator_at(chat, 100)
@@ -91,7 +104,7 @@ fn header_of(row: &str) -> String {
 
 #[test]
 fn thought_without_a_bold_header_shows_its_first_line_in_the_working_indicator() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -110,7 +123,7 @@ fn thought_without_a_bold_header_shows_its_first_line_in_the_working_indicator()
 
 #[test]
 fn working_indicator_follows_the_latest_bold_thought_header() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -129,7 +142,7 @@ fn working_indicator_follows_the_latest_bold_thought_header() {
 
 #[test]
 fn a_new_thought_after_tool_work_replaces_the_previous_thought_in_the_working_indicator() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -149,7 +162,7 @@ fn a_new_thought_after_tool_work_replaces_the_previous_thought_in_the_working_in
 
 #[test]
 fn a_new_thought_after_answer_text_replaces_the_previous_thought_in_the_working_indicator() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -169,7 +182,7 @@ fn a_new_thought_after_answer_text_replaces_the_previous_thought_in_the_working_
 
 #[test]
 fn a_half_streamed_bold_header_waits_for_its_closing_marker() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(&mut chat, vec![thought("Checking the loader.")]);
@@ -191,7 +204,7 @@ fn a_half_streamed_bold_header_waits_for_its_closing_marker() {
 
 #[test]
 fn a_long_thought_line_is_shortened_so_the_interrupt_hint_stays_visible() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     let long_line = "I am going to read every module that touches the configuration loader, \
@@ -209,7 +222,7 @@ fn a_long_thought_line_is_shortened_so_the_interrupt_hint_stays_visible() {
 
 #[test]
 fn a_stray_double_asterisk_in_prose_does_not_hide_the_real_header() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -227,7 +240,7 @@ fn a_stray_double_asterisk_in_prose_does_not_hide_the_real_header() {
 
 #[test]
 fn inline_emphasis_in_a_plain_sentence_keeps_the_whole_sentence() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -245,7 +258,7 @@ fn inline_emphasis_in_a_plain_sentence_keeps_the_whole_sentence() {
 
 #[test]
 fn inline_emphasis_after_a_heading_does_not_replace_the_heading() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -263,7 +276,7 @@ fn inline_emphasis_after_a_heading_does_not_replace_the_heading() {
 
 #[test]
 fn a_heading_followed_by_text_on_the_same_line_is_still_a_heading() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -281,7 +294,7 @@ fn a_heading_followed_by_text_on_the_same_line_is_still_a_heading() {
 
 #[test]
 fn each_whole_thought_chunk_that_opens_with_a_heading_replaces_the_last() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -302,7 +315,7 @@ fn each_whole_thought_chunk_that_opens_with_a_heading_replaces_the_last() {
 fn a_wide_character_thought_keeps_the_timer_and_interrupt_hint_visible() {
     let wide = "設定ローダーを読んでから既定値を変更します🧪次にテストを更新して👩‍💻確認します🚀優先順位も比較します";
     for width in [60, 100] {
-        let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+        let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
         start_prompt(&mut chat);
         send(&mut chat, vec![thought(wide)]);
 
@@ -322,7 +335,7 @@ fn a_wide_character_thought_keeps_the_timer_and_interrupt_hint_visible() {
 
 #[test]
 fn a_heading_streamed_in_pieces_inside_a_block_replaces_the_line_once_closed() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -347,7 +360,7 @@ fn thought_tokens(tokens: &[&str]) -> Vec<nori_protocol::SessionEvent> {
 
 #[test]
 fn inline_emphasis_streamed_token_by_token_keeps_the_whole_sentence() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -370,7 +383,7 @@ fn inline_emphasis_streamed_token_by_token_keeps_the_whole_sentence() {
 
 #[test]
 fn successive_headings_streamed_token_by_token_follow_the_latest() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -412,7 +425,7 @@ fn successive_headings_streamed_token_by_token_follow_the_latest() {
 
 #[test]
 fn a_whole_heading_thought_after_plain_text_starts_a_new_heading() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -431,7 +444,7 @@ fn a_whole_heading_thought_after_plain_text_starts_a_new_heading() {
 
 #[test]
 fn a_bold_chunk_without_a_description_does_not_start_a_heading() {
-    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    let (mut chat, _rx, _op_rx) = indicator_only_chatwidget();
     start_prompt(&mut chat);
 
     send(
@@ -443,4 +456,20 @@ fn a_bold_chunk_without_a_description_does_not_start_a_heading() {
         header_of(&working_indicator(&mut chat)),
         "Checking loader.toml before the change."
     );
+}
+
+#[test]
+fn with_thoughts_in_history_the_working_indicator_keeps_its_turn_message() {
+    let (mut chat, _rx, _op_rx) = make_chatwidget_manual();
+    start_prompt(&mut chat);
+    let turn_message = header_of(&working_indicator(&mut chat));
+
+    send(
+        &mut chat,
+        vec![thought(
+            "**Reading the config loader**\n\nThe loader merges three sources.",
+        )],
+    );
+
+    assert_eq!(header_of(&working_indicator(&mut chat)), turn_message);
 }
