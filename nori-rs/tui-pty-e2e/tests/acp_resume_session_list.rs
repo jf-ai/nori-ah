@@ -56,3 +56,25 @@ fn resume_picker_lists_agent_sessions_when_session_list_supported() {
         .wait_for_text("Resuming session with", Duration::from_secs(5))
         .expect("Selecting a listed session should resume it over ACP");
 }
+
+#[test]
+#[cfg(target_os = "linux")]
+fn startup_resumes_the_listed_session_marked_resume_on_start() {
+    let config = SessionConfig::new()
+        .with_agent("mock-model".to_owned())
+        .with_agent_env("MOCK_AGENT_SUPPORT_SESSION_LIST", "1")
+        .with_agent_env("MOCK_AGENT_SUPPORT_LOAD_SESSION", "1")
+        .with_agent_env(
+            "MOCK_AGENT_LIST_SESSIONS_META",
+            r#"{"nori/resumeOnStart": true}"#,
+        );
+
+    let mut session =
+        TuiSession::spawn_with_config(30, 100, config).expect("Failed to spawn session");
+
+    session.wait_until_ready().expect("TUI should start");
+    // No `/resume`: startup itself restores the marked row over ACP.
+    session
+        .wait_for_text("Resuming session with", Duration::from_secs(5))
+        .expect("Startup should resume the session the agent marked");
+}
